@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Pathport · 传送前核对单</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1eff6;color:#312d41;font:15px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}
+main{margin:40px auto;width:min(1170px,92%)}
+header,.row,nav,.top,.stamp{display:flex;align-items:center;gap:16px}
+header,.row,.top,.stamp{justify-content:space-between}
+header{padding:0 0 30px}
+h1{font:900 32px/1 Avenir Next,sans-serif;letter-spacing:-1.4px;margin:0;display:flex;gap:9px;align-items:center}
+header span{font:14px Menlo,monospace;color:#635f77}
+section{background:#fff;border:1px solid #e1dee9;border-radius:18px;overflow:hidden}
+.top{padding:28px 30px;background:#362f54;color:#fff;flex-wrap:wrap}
+.top p{margin:5px 0 0;color:#cbc6ea}
+h2{margin:0;font-size:25px}
+nav{gap:6px;flex-wrap:wrap}
+button,input{font:inherit;color:inherit;border:0;padding:10px 14px;background:transparent;border-radius:8px;cursor:pointer;min-width:0}
+button[aria-pressed=true]{background:#efcc60;color:#302941;font-weight:bold}
+button:hover{background:#ebe6ff;color:#45308f}
+:focus-visible{outline:3px solid #ac76e8;outline-offset:-3px}
+.work{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr)}
+.list{padding:20px;min-width:0}
+#items{max-height:65vh;overflow:auto}
+input{background:#f7f6fa;width:100%;cursor:text;margin-bottom:10px;border:1px solid #e8e5ef}
+.row{border-bottom:1px solid #f1eef7;padding:17px 12px;text-align:left;width:100%;border-radius:6px;overflow-wrap:anywhere}
+.row[aria-current=true]{background:#ebe6ff;color:#493692;box-shadow:inset 4px 0 #6b54c8}
+.row small{font-size:13px;text-align:right;flex-shrink:0}
+.row span{display:flex;gap:12px;align-items:center;min-width:0}
+.row i{font-style:normal;font-size:18px;line-height:1;color:#7663c6}
+code{font:14px/1.6 Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+aside{background:#faf9fc;border-left:1px dashed #d6d1e6;padding:30px}
+.ticket{border:1px solid #dad6e6;background:white;box-shadow:0 4px 10px #342e5610;border-radius:12px;overflow:hidden}
+.ticket:before{display:block;content:"";height:9px;background:repeating-linear-gradient(-55deg,#6554b7 0 12px,#e3ddfb 12px 24px)}
+.stamp{padding:18px 20px 0;color:#615879;font:13px Menlo,monospace}
+.ticket>div:not(.stamp){padding:16px 20px 24px}
+.ticket>div+div:not(:nth-child(2)){border-top:2px dashed #e2deed}
+h3{font-size:21px;margin:0 0 4px;overflow-wrap:anywhere}
+.ticket code{display:block;font-size:15px;margin:6px 0}
+.ticket small,footer,.empty{color:#726b82}
+.ticket p{margin:10px 0 0;line-height:1.7}
+.ticket .plan{background:#f4f1ff;color:#4f3ea1}
+.hex{color:#615879;font-size:12px!important}
+footer{font-size:13px;margin:20px 4px}
+@media(max-width:850px){
+ main{margin:18px auto}header{padding-bottom:20px}h1{font-size:25px}h1 svg{width:34px}header span{font-size:12px}
+ .top{padding:20px;gap:10px}h2{font-size:21px}nav button{padding:7px 10px;font-size:14px}
+ .work{display:flex;flex-direction:column}.list{padding:14px}#items{max-height:245px;overflow:auto}.row{padding:12px 8px;gap:6px}
+ .row small{font-size:12px}.row span{gap:7px}.row code{font-size:13px}
+ aside{padding:14px;border-top:1px dashed #d6d1e6;border-left:0}
+}
+</style>
+<main>
+<header><h1><svg width="44" height="40" viewBox="0 0 44 40" aria-hidden="true"><rect x="1" y="3" width="34" height="34" rx="8" fill="#6451bc"/><path d="M9 15h27l-5-5m5 5-5 5" stroke="#f5d671" stroke-width="4" fill="none"/><path d="M27 26H12l5 5m-5-5 5-5" stroke="white" stroke-width="4" fill="none"/></svg>Pathport</h1><span>macOS ⇄ Windows</span></header>
+<section>
+<div class="top"><div><h2>传送前核对单</h2><p id="summary"></p></div>
+<nav><button id="flagged">需核对</button><button id="conflict">冲突</button><button id="all">全部</button></nav></div>
+<div class="work"><div class="list"><input type="search" aria-label="筛选路径" placeholder="按文件名或目录筛选" id="search"><div id="items"></div></div>
+<aside></aside></div>
+</section>
+<footer>只读清单 · 数量包括 ZIP 中推导出的目录。请先核对同名文件的内容，再决定如何处理。</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const $=s=>document.querySelector(s);
+const el=(type,text='',cls='')=>{
+  const n=document.createElement(type);
+  n.textContent=text;n.className=cls;
+  return n;
+};
+const kind={dir:'目录',file:'文件',link:'链接',special:'特殊文件'};
+const visible=s=>s.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0')).replace(/ +$/g,t=>'␣'.repeat(t.length));
+const points=s=>[...s.split('/').pop()].map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase().padStart(4,'0')).join(' ');
+let filter=data.flagged?'flagged':'all';
+function inspect(item,button){
+  const previous=$('.row[aria-current=true]');
+  if(previous)previous.removeAttribute('aria-current');
+  button.setAttribute('aria-current','true');
+  const ticket=el('div','','ticket');
+  const stamp=el('div','','stamp');
+  stamp.append(el('span',item.implicit?'推导目录':kind[item.kind]+' × '+item.copies),el('span',item.units+' / '+data.limit));
+  const from=el('div');
+  from.append(el('h3',item.issues.map(x=>data.labels[x]).join('、')||'未发现问题'),el('code',visible(item.path)),el('small','相对路径长度按 UTF-16 码元计'));
+  ticket.append(stamp,from);
+  if(item.conflicts.length){
+    const peers=el('div');
+    peers.append(el('small','冲突对象'));
+    for (const p of item.conflicts){
+      peers.append(el('code',kind[p.kind]+' · '+visible(p.path)));
+      if(p.path.normalize()===item.path.normalize() && p.path!==item.path){
+        peers.append(el('code','当前 '+points(item.path),'hex'),el('code','对方 '+points(p.path),'hex'));
+      }
+    }
+    ticket.append(peers);
+  }
+  if(item.issues.length){
+    const plan=el('div','','plan');
+    plan.append(el('small','建议路径'));
+    if(item.suggestion)plan.append(el('code',visible(item.suggestion)),el('p','原文件未改动。若调整了上级目录，请同步核对子项。'));
+    else plan.append(el('p','请人工核对来源、目录层级和内容。'));
+    ticket.append(plan);
+  }
+  $('aside').replaceChildren(ticket);
+}
+function draw(){
+  const q=$('#search').value.normalize().toLowerCase();
+  const list=$('#items');
+  list.replaceChildren();
+  for(const button of document.querySelectorAll('nav button'))button.setAttribute('aria-pressed',button.id===filter);
+  for(const item of data.items){
+    if(filter==='flagged' && !item.issues.length || filter==='conflict' && !item.conflicts.length)continue;
+    if(!item.path.normalize().toLowerCase().includes(q)) continue;
+    const row=el('button','','row');
+    const path=el('span');
+    path.append(el('i',item.kind==='dir'?'▱':'▤'),el('code',visible(item.path)));
+    row.append(path,el('small',data.labels[item.issues[0]]||'通过'));
+    row.onclick=()=>inspect(item,row);
+    list.append(row);
+    if(list.children.length===1)inspect(item,row);
+  }
+  if(!list.children.length){
+    $('aside').replaceChildren();
+    list.append(el('p','没有匹配的路径','empty'));
+  }
+  list.scrollTop=0;
+}
+$('#summary').textContent='输入 '+data.entries+' 项，需核对 '+data.flagged+' 条路径';
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{filter=button.id;draw()};
+$('#search').oninput=draw;
+draw();
+</script>
+</html>
